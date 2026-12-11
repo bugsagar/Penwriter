@@ -57,6 +57,19 @@ export interface PageNote {
   text: string
   done: boolean
   createdAt: number
+  /** who wrote it, in a shared script */
+  authorName?: string
+  authorAvatar?: string | null
+}
+
+export type ShareRole = 'owner' | 'editor' | 'viewer'
+
+/** Set on a script written together (see src/collab). */
+export interface SharedInfo {
+  /** what I may do in it */
+  role: ShareRole
+  ownerName: string
+  ownerAvatar: string | null
 }
 
 export interface Project {
@@ -74,6 +87,8 @@ export interface Project {
   characters: Character[]
   /** True when the writer chose "Save on computer" — a .reel file on disk. */
   savedOnComputer?: boolean
+  /** a script shared with collaborators (its id is the shared script's id) */
+  shared?: SharedInfo
   settings: {
     theme: 'light' | 'dark'
     showSceneNumbers: boolean

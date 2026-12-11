@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { collabHistory } from '../collab/store'
 import type { Character, FolderInfo, PageNote, Project, ProjectType, SaveStatus, ScreenplayElement } from '../types'
 import {
   loadProjects,
@@ -109,6 +110,8 @@ function mutate(
 ): Partial<AppStore> {
   const id = state.activeProjectId
   if (!id) return {}
+  // someone else's script I may only read: no changes (the page is read-only too)
+  if (state.projects.find((p) => p.id === id)?.shared?.role === 'viewer') return {}
   const prev = snapshot(state)
   const undoStack = recordHistory && prev ? [...state.undoStack.slice(-199), prev] : state.undoStack
   return {
@@ -196,14 +199,15 @@ export const useApp = create<AppStore>((set, get) => {
   },
 
   importProject: (incoming) => {
-    let project = incoming
+    // a file saved from a shared script opens as a private copy
+    let project: Project = { ...incoming, shared: undefined }
     const existing = get().projects.find((p) => p.id === incoming.id)
     // Re-opening a computer script's file refreshes it in place. But a file
     // with the id of a cloud script (an old export) opens as its own copy —
     // replacing would turn the cloud script into a computer one and delete it
     // from the cloud.
     if (existing && !existing.savedOnComputer) {
-      project = { ...incoming, id: uid('proj') }
+      project = { ...project, id: uid('proj') }
       moveFileHandle(incoming.id, project.id)
     }
     set((s) => ({
@@ -233,6 +237,8 @@ export const useApp = create<AppStore>((set, get) => {
       ...src,
       id: uid('proj'),
       title: `${src.title} (Copy)`,
+      // a copy of a shared script is my own private script
+      shared: undefined,
       createdAt: Date.now(),
       updatedAt: Date.now(),
       elements: src.elements.map((el) => ({ ...el, id: uid('el') })),
@@ -298,7 +304,17 @@ export const useApp = create<AppStore>((set, get) => {
     set((s) =>
       mutate(s, (p) => ({
         ...p,
-        pageNotes: [...(p.pageNotes ?? []), { ...note, id, done: false, createdAt: Date.now() }],
+        pageNotes: [
+          ...(p.pageNotes ?? []),
+          {
+            ...note,
+            id,
+            done: false,
+            createdAt: Date.now(),
+            // in a shared script, notes are comments: say whose
+            ...(p.shared && s.user ? { authorName: s.user.name, authorAvatar: s.user.avatar } : {}),
+          },
+        ],
       })),
     )
     return id
@@ -380,6 +396,11 @@ export const useApp = create<AppStore>((set, get) => {
 
   undo: () =>
     set((s) => {
+      // a shared script: undo only my own edits (the others' stay)
+      if (collabHistory.current) {
+        collabHistory.current.undo()
+        return {}
+      }
       const id = s.activeProjectId
       if (!id || s.undoStack.length === 0) return {}
       const prev = s.undoStack[s.undoStack.length - 1]
@@ -402,6 +423,10 @@ export const useApp = create<AppStore>((set, get) => {
 
   redo: () =>
     set((s) => {
+      if (collabHistory.current) {
+        collabHistory.current.redo()
+        return {}
+      }
       const id = s.activeProjectId
       if (!id || s.redoStack.length === 0) return {}
       const next = s.redoStack[s.redoStack.length - 1]

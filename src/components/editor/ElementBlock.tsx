@@ -39,6 +39,21 @@ function caretTextOffset(div: HTMLDivElement): number {
     return div.textContent?.length ?? 0
   }
 }
+/** Where a caret at `offset` in `before` belongs after the text became `after`. */
+function shiftOffset(before: string, after: string, offset: number): number {
+  let start = 0
+  const max = Math.min(before.length, after.length)
+  while (start < max && before.charCodeAt(start) === after.charCodeAt(start)) start++
+  let endB = before.length
+  let endA = after.length
+  while (endB > start && endA > start && before.charCodeAt(endB - 1) === after.charCodeAt(endA - 1)) {
+    endB--
+    endA--
+  }
+  if (offset <= start) return offset // the change is after the caret
+  if (offset >= endB) return offset + (endA - endB) // before the caret: shift
+  return endA // inside the changed part: just after it
+}
 function selectionIsCollapsed(): boolean {
   const sel = window.getSelection()
   return !sel || sel.rangeCount === 0 || sel.isCollapsed
@@ -164,8 +179,13 @@ export function ElementBlock({
       return
     }
     if (prevReadOnly.current || element.text !== lastText.current) {
+      // A collaborator changed this line while I'm in it: keep my caret on
+      // the same letter (shifted by what they added or removed before it).
+      const caret = document.activeElement === div ? caretTextOffset(div) : null
+      const before = lastText.current
       div.textContent = element.text
       lastText.current = element.text
+      if (caret !== null) setCaret(div, shiftOffset(before, element.text, caret))
     }
     prevReadOnly.current = false
   }, [element.text, readOnly])

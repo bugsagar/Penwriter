@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useApp } from './store/useApp'
 import { useAutosave, useTheme } from './hooks/useAutosave'
 import { useCloud } from './hooks/useCloud'
+import { useInvite } from './collab/useInvite'
 import { ClaimDrafts, SignInScreen } from './components/Account'
 import { Notice } from './components/OpenScreenplay'
 import { loadSession } from './utils/storage'
@@ -14,6 +15,7 @@ import { shareCodeFromLocation } from './utils/share'
 export default function App() {
   useAutosave()
   useCloud()
+  useInvite()
   useTheme()
   const view = useApp((s) => s.view)
   const authStatus = useApp((s) => s.authStatus)

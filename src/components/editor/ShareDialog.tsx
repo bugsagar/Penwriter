@@ -3,6 +3,7 @@ import { Check, Copy, ExternalLink, Globe, Lock, RefreshCw, Share2, X } from 'lu
 import type { Project } from '../../types'
 import { createShareLink, randomCode, rememberUnlock } from '../../utils/share'
 import { cn } from '../ui'
+import { InvitePanel } from './InvitePanel'
 
 /**
  * Share a view-only link. First asks how: open to anyone with the link, or
@@ -15,9 +16,11 @@ export function ShareDialog({ open, onClose, project }: { open: boolean; onClose
   const [result, setResult] = useState<{ url: string; code?: string } | null>(null)
   const [copied, setCopied] = useState<'link' | 'code' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [tab, setTab] = useState<'people' | 'link'>('people')
 
   useEffect(() => {
     if (!open) return
+    setTab('people')
     setResult(null)
     setError(null)
     setCopied(null)
@@ -129,7 +132,9 @@ export function ShareDialog({ open, onClose, project }: { open: boolean; onClose
           <div>
             <h2 className="font-serif text-[24px] leading-tight text-ink-950 dark:text-ink-50">Share</h2>
             <p className="mt-0.5 text-[13px] text-ink-500 dark:text-ink-400">
-              A view-only link to “{project.title || 'Untitled'}”. Readers can’t change your copy.
+              {tab === 'people'
+                ? `Write “${project.title || 'Untitled'}” together with others.`
+                : `A view-only copy of “${project.title || 'Untitled'}”. Readers can’t change yours.`}
             </p>
           </div>
           <button
@@ -142,7 +147,32 @@ export function ShareDialog({ open, onClose, project }: { open: boolean; onClose
           </button>
         </div>
 
-        {!result ? (
+        <div role="tablist" className="mb-4 grid grid-cols-2 gap-1 rounded-full bg-ink-100 p-1 dark:bg-ink-800">
+          {(
+            [
+              ['people', 'Invite people'],
+              ['link', 'View-only link'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => setTab(id)}
+              className={cn(
+                'h-8 rounded-full text-[13px] font-medium transition-colors',
+                tab === id ? 'bg-white text-ink-950 shadow-sm dark:bg-ink-950 dark:text-ink-50' : 'text-ink-500 hover:text-ink-900 dark:text-ink-400',
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {tab === 'people' ? (
+          <InvitePanel project={project} />
+        ) : !result ? (
           <>
             <p className="mb-2 text-[12.5px] font-medium text-ink-500 dark:text-ink-400">Password protect this link?</p>
             <div className="space-y-2">

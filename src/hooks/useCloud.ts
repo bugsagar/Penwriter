@@ -8,6 +8,7 @@ import {
   saveComputerProjects,
 } from '../utils/storage'
 import type { Project } from '../types'
+import { dropShared, loadSharedScripts, sharedDocs } from '../collab/api'
 
 /*
  * Keeps the writer's scripts in the cloud.
@@ -31,8 +32,9 @@ async function pushChanges(): Promise<void> {
   if (!userId || st.authStatus !== 'signedIn' || st.user?.id !== userId) return
   const uid = userId
   const { projects } = useApp.getState()
-  // "My computer" scripts never go up; switching one to computer removes it from the cloud
-  const cloudOnes = projects.filter((p) => !p.savedOnComputer)
+  // "My computer" scripts never go up; switching one to computer removes it from the cloud.
+  // Shared scripts are saved edit by edit (src/collab), not as whole files.
+  const cloudOnes = projects.filter((p) => !p.savedOnComputer && !p.shared)
   const changed = cloudOnes.filter((p) => synced.get(p.id) !== p)
   const live = new Set(cloudOnes.map((p) => p.id))
   const gone = [...synced.keys()].filter((id) => !live.has(id))
@@ -69,6 +71,7 @@ async function onUser(user: ReturnType<typeof toCloudUser> | null) {
   const store = useApp.getState()
   if (user?.id !== userId) clearTimeout(retry) // a retry belongs to the previous writer
   if (!user) {
+    if (userId) forgetShared(userId)
     userId = null
     synced.clear()
     store.signedOut()
@@ -78,12 +81,19 @@ async function onUser(user: ReturnType<typeof toCloudUser> | null) {
   userId = user.id
   useApp.setState({ authStatus: 'loading' })
   try {
-    const remote = await fetchProjects()
+    const [remote, shared] = await Promise.all([
+      fetchProjects(),
+      loadSharedScripts(user).catch((err) => {
+        console.error('Loading shared scripts failed', err)
+        return [] as Project[]
+      }),
+    ])
+    for (const p of shared) knownShared.set(p.id, p)
     synced.clear()
     for (const p of remote) synced.set(p.id, p)
     const ids = new Set(remote.map((p) => p.id))
     const computer = loadComputerProjects(user.id).filter((p) => !ids.has(p.id))
-    const all = [...remote, ...computer].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
+    const all = [...remote, ...shared, ...computer].sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0))
     useApp.getState().signedIn(user, all)
     // Scripts left in this browser without an account (from before cloud
     // saving) are never moved on their own — this browser may be shared.
@@ -96,6 +106,64 @@ async function onUser(user: ReturnType<typeof toCloudUser> | null) {
     useApp.setState({ authStatus: 'signedIn', user, projects: loadComputerProjects(user.id) })
     useApp.getState().setCloudError('Couldn’t load your scripts. Check your connection and reload.')
     userId = null // don't save over the cloud with an empty list
+  }
+}
+
+/* ---------- shared scripts ---------- */
+
+/** Shared scripts on screen: id → as last seen (to notice one being deleted). */
+const knownShared = new Map<string, Project>()
+
+/** Signing out: drop the shared scripts and their offline copies in this browser. */
+function forgetShared(uid: string) {
+  for (const id of sharedDocs.keys()) {
+    try {
+      indexedDB.deleteDatabase(`ezuth-script-${uid}-${id}`)
+    } catch {
+      /* private mode */
+    }
+  }
+  sharedDocs.clear()
+  knownShared.clear()
+}
+
+/** Pick up scripts shared with me since sign-in, and changes to the others' lists. */
+export async function refreshShared(): Promise<void> {
+  const { user, authStatus, activeProjectId, view } = useApp.getState()
+  if (!user || authStatus !== 'signedIn' || user.id !== userId) return
+  // never under an open shared script: its live session owns its document
+  if (view === 'editor') return
+  let fresh: Project[]
+  try {
+    fresh = await loadSharedScripts(user)
+  } catch (err) {
+    console.warn('Refreshing shared scripts failed', err)
+    return
+  }
+  if (useApp.getState().user?.id !== user.id || useApp.getState().view === 'editor') return
+  knownShared.clear()
+  for (const p of fresh) knownShared.set(p.id, p)
+  const ids = new Set(fresh.map((p) => p.id))
+  useApp.setState((s) => ({
+    projects: [...s.projects.filter((p) => !p.shared || p.id === activeProjectId), ...fresh.filter((p) => p.id !== activeProjectId)]
+      .filter((p) => !p.shared || ids.has(p.id))
+      .sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)),
+  }))
+}
+
+/** A shared script left the list: the owner deleted it (for everyone), or a member left. */
+function dropRemovedShared() {
+  const { projects, user, authStatus } = useApp.getState()
+  if (!user || authStatus !== 'signedIn' || user.id !== userId) return
+  const live = new Set(projects.map((p) => p.id))
+  for (const p of projects) if (p.shared) knownShared.set(p.id, p)
+  for (const [id, p] of [...knownShared]) {
+    if (live.has(id)) continue
+    knownShared.delete(id)
+    void dropShared(p, user).catch((err) => {
+      console.error('Removing shared script failed', err)
+      useApp.getState().setCloudError('Couldn’t remove the shared script. Check your connection.')
+    })
   }
 }
 
@@ -143,6 +211,15 @@ export function useCloud() {
     })
     return () => data.subscription.unsubscribe()
   }, [])
+
+  // shared scripts: notice deletes; refresh the list on the dashboard
+  const view = useApp((s) => s.view)
+  useEffect(() => {
+    if (authStatus === 'signedIn') dropRemovedShared()
+  }, [projects, authStatus])
+  useEffect(() => {
+    if (authStatus === 'signedIn' && view === 'dashboard') void refreshShared()
+  }, [view, authStatus])
 
   // autosave to the cloud
   useEffect(() => {

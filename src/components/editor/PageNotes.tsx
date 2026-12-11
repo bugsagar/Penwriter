@@ -181,16 +181,26 @@ function NoteRow({ note }: { note: PageNote }) {
       >
         {note.done && <Check size={10} strokeWidth={3} />}
       </button>
-      <textarea
-        value={note.text}
-        onChange={(e) => updatePageNote(note.id, { text: e.target.value })}
-        rows={1}
-        aria-label="Note"
-        className={cn(
-          'field-sizing-content min-w-0 flex-1 resize-none bg-transparent text-[12.5px] leading-snug outline-none',
-          note.done ? 'text-ink-400 line-through dark:text-ink-500' : 'text-ink-800 dark:text-ink-100',
+      <div className="min-w-0 flex-1">
+        {note.authorName && (
+          <div className="mb-0.5 flex items-center gap-1 text-[11px] font-medium text-ink-500 dark:text-ink-400">
+            {note.authorAvatar ? (
+              <img src={note.authorAvatar} alt="" referrerPolicy="no-referrer" className="h-3.5 w-3.5 rounded-full" />
+            ) : null}
+            <span className="truncate">{note.authorName}</span>
+          </div>
         )}
-      />
+        <textarea
+          value={note.text}
+          onChange={(e) => updatePageNote(note.id, { text: e.target.value })}
+          rows={1}
+          aria-label="Note"
+          className={cn(
+            'field-sizing-content w-full resize-none bg-transparent text-[12.5px] leading-snug outline-none',
+            note.done ? 'text-ink-400 line-through dark:text-ink-500' : 'text-ink-800 dark:text-ink-100',
+          )}
+        />
+      </div>
       <button
         type="button"
         aria-label="Delete note"

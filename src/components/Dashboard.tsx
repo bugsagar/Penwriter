@@ -7,6 +7,7 @@ import {
   FolderOpen,
   HardDrive,
   Home as HomeIcon,
+  LogOut,
   Moon,
   MoreHorizontal,
   Play,
@@ -15,6 +16,7 @@ import {
   Sun,
   Trash2,
   Tv,
+  Users,
   X,
 } from 'lucide-react'
 import { useApp } from '../store/useApp'
@@ -161,6 +163,21 @@ function ProjectRow({ project, onOpen }: { project: Project; onOpen: () => void 
           {project.savedOnComputer && (
             <HardDrive size={12} className="ml-0.5 shrink-0 text-ink-400" aria-label="Saved on computer" />
           )}
+          {project.shared?.role === 'owner' && <Users size={12} className="ml-0.5 shrink-0 text-ink-400" aria-label="Shared" />}
+          {project.shared && project.shared.role !== 'owner' && (
+            <>
+              <span className="text-ink-300 dark:text-ink-600">·</span>
+              <span className="flex min-w-0 items-center gap-1">
+                {project.shared.ownerAvatar ? (
+                  <img src={project.shared.ownerAvatar} alt="" referrerPolicy="no-referrer" className="h-4 w-4 shrink-0 rounded-full" />
+                ) : (
+                  <Users size={12} className="shrink-0 text-ink-400" />
+                )}
+                <span className="truncate">{project.shared.ownerName}</span>
+                {project.shared.role === 'viewer' && <span className="shrink-0 text-ink-400">· can view</span>}
+              </span>
+            </>
+          )}
         </div>
       </div>
       <div className="hidden items-center gap-1.5 sm:flex">
@@ -192,8 +209,10 @@ function ProjectRow({ project, onOpen }: { project: Project; onOpen: () => void 
                 }}
               />
               <ConfirmItem
-                icon={<Trash2 size={14} />}
-                label="Delete script"
+                icon={project.shared && project.shared.role !== 'owner' ? <LogOut size={14} /> : <Trash2 size={14} />}
+                label={
+                  !project.shared ? 'Delete script' : project.shared.role === 'owner' ? 'Delete for everyone' : 'Leave script'
+                }
                 onConfirm={() => {
                   deleteProject(project.id)
                   close()
@@ -206,6 +225,9 @@ function ProjectRow({ project, onOpen }: { project: Project; onOpen: () => void 
     </div>
   )
 }
+
+/** Someone else's script I was invited to. */
+const sharedWithMe = (p: Project) => !!p.shared && p.shared.role !== 'owner'
 
 /* ---------- page ---------- */
 
@@ -382,12 +404,29 @@ export function Dashboard() {
               </div>
             ) : (
               <div className="divide-y divide-ink-100 dark:divide-ink-800">
-                {filtered.map((p) => (
-                  <ProjectRow key={p.id} project={p} onOpen={() => openEditor(p.id)} />
-                ))}
+                {filtered
+                  .filter((p) => !sharedWithMe(p))
+                  .map((p) => (
+                    <ProjectRow key={p.id} project={p} onOpen={() => openEditor(p.id)} />
+                  ))}
               </div>
             )}
           </div>
+
+          {filtered.some(sharedWithMe) && (
+            <>
+              <h2 className="mb-3 mt-8 flex items-center gap-2 text-[19px] font-semibold tracking-tight">
+                <Users size={18} className="text-ink-400" /> Shared with you
+              </h2>
+              <div className="overflow-hidden rounded-2xl border border-ink-200/70 bg-white/85 backdrop-blur dark:border-ink-800 dark:bg-ink-900/70">
+                <div className="divide-y divide-ink-100 dark:divide-ink-800">
+                  {filtered.filter(sharedWithMe).map((p) => (
+                    <ProjectRow key={p.id} project={p} onOpen={() => openEditor(p.id)} />
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
         </section>
       </main>
 

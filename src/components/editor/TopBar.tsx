@@ -1,6 +1,7 @@
 import {
   Cloud,
   CloudOff,
+  Eye,
   ArrowLeft,
   Check,
   ChevronDown,
@@ -23,13 +24,57 @@ import {
 import { useState } from 'react'
 import { useApp } from '../../store/useApp'
 import { ShareDialog } from './ShareDialog'
+import { Avatars } from './Avatars'
+import { useCollab } from '../../collab/store'
 import { exportPdf } from '../../export/pdf'
 import { exportText, exportFountain } from '../../export/text'
 import { saveNow as saveEverything } from '../../hooks/useAutosave'
 import { Dropdown, IconButton, MenuItem, cn } from '../ui'
 import type { Project, SaveStatus } from '../../types'
 
-export function SaveIndicator({ status }: { status: SaveStatus }) {
+/** Someone else's script I may only read. */
+function ViewOnlyBadge() {
+  return (
+    <span className="flex items-center gap-1.5 rounded-full bg-ink-100 px-2 py-0.5 text-[11.5px] font-medium text-ink-600 dark:bg-ink-800 dark:text-ink-300">
+      <Eye size={12} /> View only
+    </span>
+  )
+}
+
+/** A shared script: saved edit by edit, live with the others. */
+function CollabSaveIndicator() {
+  const status = useCollab((s) => s.status)
+  const unsaved = useCollab((s) => s.unsaved)
+  if (status === 'offline' || !navigator.onLine) {
+    return (
+      <span title="Your edits are kept on this device and sync when you’re back online." className="flex items-center gap-1.5 text-[11.5px] text-ink-500 dark:text-ink-400">
+        <CloudOff size={12} className="text-brass-500" />
+        Offline · will sync
+      </span>
+    )
+  }
+  if (unsaved || status === 'connecting') {
+    return (
+      <span className="flex items-center gap-1.5 text-[11.5px] text-ink-400 dark:text-ink-500">
+        <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-brass-500" />
+        Syncing…
+      </span>
+    )
+  }
+  return (
+    <span className="flex items-center gap-1.5 text-[11.5px] text-ink-400 dark:text-ink-500">
+      <Cloud size={12} className="text-emerald-500" />
+      Saved · live
+    </span>
+  )
+}
+
+export function SaveIndicator({ status }: { status: SaveStatus | 'collab' }) {
+  if (status === 'collab') return <CollabSaveIndicator />
+  return <SoloSaveIndicator status={status} />
+}
+
+function SoloSaveIndicator({ status }: { status: SaveStatus }) {
   const onComputer = useApp((s) => !!s.projects.find((p) => p.id === s.activeProjectId)?.savedOnComputer)
   const cloud = useApp((s) => s.authStatus === 'signedIn') && !onComputer
   const cloudError = useApp((s) => s.cloudError)
@@ -130,8 +175,15 @@ export function TopBar({
 }: Props) {
   const undo = useApp((s) => s.undo)
   const redo = useApp((s) => s.redo)
-  const undoStack = useApp((s) => s.undoStack)
-  const redoStack = useApp((s) => s.redoStack)
+  // a shared script undoes only my own edits (its own history)
+  const collabOn = useCollab((s) => s.scriptId !== null)
+  const collabUndo = useCollab((s) => s.canUndo)
+  const collabRedo = useCollab((s) => s.canRedo)
+  const soloUndo = useApp((s) => s.undoStack.length > 0)
+  const soloRedo = useApp((s) => s.redoStack.length > 0)
+  const canUndo = collabOn ? collabUndo : soloUndo
+  const canRedo = collabOn ? collabRedo : soloRedo
+  const viewOnly = project.shared?.role === 'viewer'
   const theme = useApp((s) => s.theme)
   const setTheme = useApp((s) => s.setTheme)
   const updateActive = useApp((s) => s.updateActive)
@@ -171,6 +223,7 @@ export function TopBar({
         </button>
         <input
           value={project.title}
+          readOnly={viewOnly}
           onChange={(e) => updateActive({ title: e.target.value })}
           onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
           placeholder="Untitled"
@@ -178,6 +231,7 @@ export function TopBar({
           enterKeyHint="done"
           className="min-w-0 flex-1 truncate bg-transparent text-center text-[22px] font-bold tracking-[-0.02em] text-ink-950 outline-none placeholder:text-ink-300 dark:text-ink-50"
         />
+        <Avatars max={2} size={28} />
         <Dropdown
           trigger={
             <button type="button" aria-label="More options" title="More options" className={roundBtn}>
@@ -194,7 +248,7 @@ export function TopBar({
                 <button
                   type="button"
                   onClick={undo}
-                  disabled={undoStack.length === 0}
+                  disabled={!canUndo}
                   className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-ink-100/70 text-ink-700 disabled:opacity-35 dark:bg-ink-800 dark:text-ink-200"
                 >
                   <Undo2 size={15} /> Undo
@@ -202,7 +256,7 @@ export function TopBar({
                 <button
                   type="button"
                   onClick={redo}
-                  disabled={redoStack.length === 0}
+                  disabled={!canRedo}
                   className="flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-ink-100/70 text-ink-700 disabled:opacity-35 dark:bg-ink-800 dark:text-ink-200"
                 >
                   <Redo2 size={15} /> Redo
@@ -316,24 +370,28 @@ export function TopBar({
           </span>
           <input
             value={project.title}
+            readOnly={viewOnly}
             onChange={(e) => updateActive({ title: e.target.value })}
             className="w-40 truncate rounded-md bg-transparent px-1 py-1 text-[13.5px] font-semibold text-ink-900 outline-none transition-colors hover:bg-ink-50 focus:bg-ink-50 dark:text-ink-50 dark:hover:bg-ink-800 dark:focus:bg-ink-800"
             title="Project title"
           />
           <span className="hidden sm:block">
-            <SaveIndicator status={saveStatus} />
+            {viewOnly ? <ViewOnlyBadge /> : <SaveIndicator status={collabOn ? 'collab' : saveStatus} />}
           </span>
           <span className="hidden h-4 w-px bg-ink-200 sm:block dark:bg-ink-700" />
-          <ToolBtn title="Undo (⌘Z)" onClick={undo} disabled={undoStack.length === 0}>
+          <ToolBtn title="Undo (⌘Z)" onClick={undo} disabled={!canUndo}>
             <Undo2 size={13} />
           </ToolBtn>
-          <ToolBtn title="Redo (⌘⇧Z)" onClick={redo} disabled={redoStack.length === 0}>
+          <ToolBtn title="Redo (⌘⇧Z)" onClick={redo} disabled={!canRedo}>
             <Redo2 size={13} />
           </ToolBtn>
         </div>
 
         <div className="flex-1" />
 
+        <div className="mr-2">
+          <Avatars />
+        </div>
         <div className="flex items-center gap-0.5">
           {tools}
           <IconButton
@@ -390,7 +448,7 @@ export function TopBar({
           <button
             type="button"
             onClick={share}
-            title="Share a view-only link"
+            title="Share: invite people or a view-only link"
             className="mr-1 inline-flex h-8 items-center gap-1.5 rounded-md bg-ink-950 px-2.5 text-[12.5px] font-medium text-white transition-colors hover:bg-ink-800 dark:bg-ink-50 dark:text-ink-950 dark:hover:bg-white"
           >
             <Share2 size={13} />

@@ -16,6 +16,8 @@ import { TypewriterDeck } from './Typewriter'
 import { cn } from '../ui'
 import { useIsMobile } from '../../hooks/useIsMobile'
 import { useVoiceTyping } from '../../hooks/useVoiceTyping'
+import { useCollabSession } from '../../collab/useCollabSession'
+import { RemoteCarets } from './RemoteCarets'
 import { MicButton, VoicePanel } from './VoiceTyping'
 import { VoiceNote } from './VoiceNote'
 import { PageNotes } from './PageNotes'
@@ -25,6 +27,9 @@ import { StickyNote } from 'lucide-react'
 export function Editor() {
   const project = useApp((s) => s.projects.find((p) => p.id === s.activeProjectId))
   const saveStatus = useApp((s) => s.saveStatus)
+  // a shared script: live with the others; viewers only read
+  useCollabSession(project)
+  const viewOnly = project?.shared?.role === 'viewer'
   const undo = useApp((s) => s.undo)
   const redo = useApp((s) => s.redo)
   const setElements = useApp((s) => s.setElements)
@@ -349,6 +354,7 @@ export function Editor() {
       'flex h-10 w-8 items-center justify-center rounded-full text-ink-700 transition-colors active:bg-ink-100 disabled:opacity-30 dark:text-ink-200 dark:active:bg-ink-800'
     return (
       <div className="flex h-dvh flex-col bg-white dark:bg-ink-950">
+        <RemoteCarets />
         <TopBar
           compact
           project={project}
@@ -371,7 +377,7 @@ export function Editor() {
             onOpenNotes={openNotesFor}
             elements={elements}
             selectedId={selectedId}
-            readOnly={searchOpen}
+            readOnly={searchOpen || viewOnly}
             query={query}
             matches={matches}
             activeMatch={clampedMatch}
@@ -528,6 +534,7 @@ export function Editor() {
 
   return (
     <div className="flex h-screen flex-col gap-2 bg-[#ececea] p-2 dark:bg-ink-950">
+      <RemoteCarets />
       <TopBar
         project={project}
         saveStatus={saveStatus}
@@ -588,7 +595,7 @@ export function Editor() {
                 onOpenNotes={openNotesFor}
                 elements={elements}
                 selectedId={focus.kind === 'element' ? focus.id : null}
-                readOnly={searchOpen}
+                readOnly={searchOpen || viewOnly}
                 query={query}
                 matches={matches}
                 activeMatch={clampedMatch}
