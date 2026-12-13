@@ -4,6 +4,7 @@ import type { Project } from '../../types'
 import { createShareLink, randomCode, rememberUnlock } from '../../utils/share'
 import { cn } from '../ui'
 import { InvitePanel } from './InvitePanel'
+import { useIsMobile } from '../../hooks/useIsMobile'
 
 /**
  * Share a view-only link. First asks how: open to anyone with the link, or
@@ -16,7 +17,10 @@ export function ShareDialog({ open, onClose, project }: { open: boolean; onClose
   const [result, setResult] = useState<{ url: string; code?: string } | null>(null)
   const [copied, setCopied] = useState<'link' | 'code' | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<'people' | 'link'>('people')
+  const [chosen, setTab] = useState<'people' | 'link'>('people')
+  // writing together is desktop only: a phone shares view-only links
+  const phone = useIsMobile()
+  const tab = phone ? 'link' : chosen
 
   useEffect(() => {
     if (!open) return
@@ -147,7 +151,12 @@ export function ShareDialog({ open, onClose, project }: { open: boolean; onClose
           </button>
         </div>
 
-        <div role="tablist" className="mb-4 grid grid-cols-2 gap-1 rounded-full bg-ink-100 p-1 dark:bg-ink-800">
+        {phone && (
+          <p className="mb-3 rounded-xl bg-ink-100/70 px-3 py-2 text-[12.5px] leading-snug text-ink-600 dark:bg-ink-800 dark:text-ink-300">
+            To invite people to write with you, open Ezuth on a computer.
+          </p>
+        )}
+        <div role="tablist" className={cn('mb-4 grid-cols-2 gap-1 rounded-full bg-ink-100 p-1 dark:bg-ink-800', phone ? 'hidden' : 'grid')}>
           {(
             [
               ['people', 'Invite people'],

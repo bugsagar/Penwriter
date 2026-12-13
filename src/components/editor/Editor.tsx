@@ -27,9 +27,11 @@ import { StickyNote } from 'lucide-react'
 export function Editor() {
   const project = useApp((s) => s.projects.find((p) => p.id === s.activeProjectId))
   const saveStatus = useApp((s) => s.saveStatus)
-  // a shared script: live with the others; viewers only read
-  useCollabSession(project)
-  const viewOnly = project?.shared?.role === 'viewer'
+  const isMobile = useIsMobile()
+  // a shared script: live with the others on a computer; viewers only read,
+  // and on a phone everyone only reads (multiplayer is desktop only)
+  useCollabSession(isMobile ? undefined : project)
+  const viewOnly = project?.shared?.role === 'viewer' || (isMobile && !!project?.shared)
   const undo = useApp((s) => s.undo)
   const redo = useApp((s) => s.redo)
   const setElements = useApp((s) => s.setElements)
@@ -44,7 +46,6 @@ export function Editor() {
   const [query, setQuery] = useState('')
   const [activeMatch, setActiveMatch] = useState(0)
   const [pagesOpen, setPagesOpen] = useState(false)
-  const isMobile = useIsMobile()
   const typewriter = useApp((s) => s.canvasStyle) === 'typewriter'
   const [pageIdx, setPageIdx] = useState(0)
   const insertElements = useApp((s) => s.insertElements)
@@ -354,7 +355,6 @@ export function Editor() {
       'flex h-10 w-8 items-center justify-center rounded-full text-ink-700 transition-colors active:bg-ink-100 disabled:opacity-30 dark:text-ink-200 dark:active:bg-ink-800'
     return (
       <div className="flex h-dvh flex-col bg-white dark:bg-ink-950">
-        <RemoteCarets />
         <TopBar
           compact
           project={project}
@@ -394,7 +394,7 @@ export function Editor() {
                 <VoicePanel voice={voice} compact />
               </div>
             )}
-            {selectedId && !voiceOn && <MobileTypeBar selectedId={selectedId} />}
+            {selectedId && !voiceOn && !viewOnly && <MobileTypeBar selectedId={selectedId} />}
             <div
               className={cn('vn-row', selectedId && !voiceOn && 'mt-2')}
               data-open={voiceOn || undefined}
@@ -430,12 +430,18 @@ export function Editor() {
                   </button>
                 </div>
               </div>
-              {/* voice: big, in the middle */}
+              {/* voice: big, in the middle (not in a read-only script) */}
               <div className="min-w-0 flex-1">
-                <VoiceNote voice={voice} />
+                {viewOnly ? (
+                  <p className="text-center text-[12.5px] text-ink-500 dark:text-ink-400">
+                    {project.shared?.role === 'viewer' ? 'View only' : 'View only · edit on a computer'}
+                  </p>
+                ) : (
+                  <VoiceNote voice={voice} />
+                )}
               </div>
               {/* new page: compact, on the right */}
-              <div className="vn-side">
+              <div className={cn('vn-side', viewOnly && 'invisible')}>
                 <button
                   type="button"
                   onClick={addPage}

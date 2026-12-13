@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react'
 
 const QUERY = '(max-width: 767px)'
 
+/** Phone-sized right now (outside React). */
+export const isPhoneNow = () => typeof window !== 'undefined' && window.matchMedia(QUERY).matches
+
 /** True when the viewport is phone-sized. */
 export function useIsMobile() {
   const [mobile, setMobile] = useState(

@@ -183,7 +183,8 @@ export function TopBar({
   const soloRedo = useApp((s) => s.redoStack.length > 0)
   const canUndo = collabOn ? collabUndo : soloUndo
   const canRedo = collabOn ? collabRedo : soloRedo
-  const viewOnly = project.shared?.role === 'viewer'
+  // phone: shared scripts are read-only (writing together is desktop only)
+  const viewOnly = project.shared?.role === 'viewer' || (compact && !!project.shared)
   const theme = useApp((s) => s.theme)
   const setTheme = useApp((s) => s.setTheme)
   const updateActive = useApp((s) => s.updateActive)
@@ -231,7 +232,6 @@ export function TopBar({
           enterKeyHint="done"
           className="min-w-0 flex-1 truncate bg-transparent text-center text-[22px] font-bold tracking-[-0.02em] text-ink-950 outline-none placeholder:text-ink-300 dark:text-ink-50"
         />
-        <Avatars max={2} size={28} />
         <Dropdown
           trigger={
             <button type="button" aria-label="More options" title="More options" className={roundBtn}>
@@ -242,7 +242,16 @@ export function TopBar({
           {(close) => (
             <div className="min-w-56 py-0.5 [&_button]:py-2.5 [&_button]:text-[14px]">
               <div className="px-3 pb-1.5 pt-1">
-                <SaveIndicator status={saveStatus} />
+                {project.shared ? (
+                  <div className="space-y-1">
+                    <ViewOnlyBadge />
+                    <p className="max-w-52 text-[12px] leading-snug text-ink-500 dark:text-ink-400">
+                      Open this shared script on a computer to write together.
+                    </p>
+                  </div>
+                ) : (
+                  <SaveIndicator status={saveStatus} />
+                )}
               </div>
               <div className="flex gap-1 px-1.5 pb-1.5">
                 <button

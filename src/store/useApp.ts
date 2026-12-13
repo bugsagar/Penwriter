@@ -1,3 +1,4 @@
+import { isPhoneNow } from '../hooks/useIsMobile'
 import { create } from 'zustand'
 import { collabHistory } from '../collab/store'
 import type { Character, FolderInfo, PageNote, Project, ProjectType, SaveStatus, ScreenplayElement } from '../types'
@@ -111,7 +112,10 @@ function mutate(
   const id = state.activeProjectId
   if (!id) return {}
   // someone else's script I may only read: no changes (the page is read-only too)
-  if (state.projects.find((p) => p.id === id)?.shared?.role === 'viewer') return {}
+  // shared scripts: viewers only read; writing together is a desktop thing,
+  // so on a phone a shared script is read-only for everyone
+  const sh = state.projects.find((p) => p.id === id)?.shared
+  if (sh && (sh.role === 'viewer' || isPhoneNow())) return {}
   const prev = snapshot(state)
   const undoStack = recordHistory && prev ? [...state.undoStack.slice(-199), prev] : state.undoStack
   return {
